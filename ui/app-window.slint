@@ -1,14 +1,148 @@
-import { Button, VerticalBox } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+
+export enum CellState {
+    Unused,
+    Used,
+    Correct
+}
+
+export struct HistoryCell {
+    value : int,
+    cell-state: CellState,
+}
+
+export enum GameState {
+    Running,
+    Won,
+    Lost
+}
+
+component SingleDigitField inherits LineEdit {
+    callback process-guess;
+    callback value-changed-to(string);
+
+    horizontal-alignment: center;
+
+    key-pressed(event) => {
+        if (event.repeat) { return accept; }
+        if (
+            event.text == "1" || event.text == "2" || event.text == "3" ||
+            event.text == "4" || event.text == "5" || event.text == "6" ||
+            event.text == "7" || event.text == "8" || event.text == "9"
+        ) {
+            self.text = event.text;
+            value-changed-to(event.text);
+            self.select-all();
+            return accept;
+        } else if ( event.text == Key.Return || event.text == Key.Tab) {
+            return reject;
+        } else {
+            return accept;
+        }
+    }
+
+    accepted => { root.process-guess(); }
+}
 
 export component AppWindow inherits Window {
     title: "Mastermind by Kevin-Neil Klop";
 
-    width: 640px;
-    height: 480px;
+    in-out property<string> first-bin: "";
+    in-out property<[string]> bins: [];
+    in-out property<[int]> secret: [];
+    in-out property<int> win-count : 0;
+    in-out property <int> lose-count : 0;
 
-    Text {
-        text: "To Do";
-        font-size: 40pt;
-        font-weight: 80;
+    in-out property<GameState> game-state: GameState.Running;
+
+    in-out property<[[HistoryCell]]> history: [];
+
+    callback process-guess(string, [string]);
+    callback play-again() -> [string];
+    callback quit();
+
+    default-font-size: 14pt;
+
+    forward-focus: first-field;
+
+    // ******************************************
+    // History
+    //
+
+    VerticalBox {
+        HorizontalBox {
+            Text { text: "Wins: "; }
+            Text { text: win-count; }
+            Text { text: "Losses: "; }
+            Text { text: lose-count; }
+        }
+        
+        Text { text: "Turn"; }
+        for row[index] in history: HorizontalBox {
+            Text {
+                text: index + 1;
+                width: 40px;
+                height: 40px;
+            }
+            for cell in row: Rectangle {
+                background: cell.cell-state == CellState.Unused ? black :
+                            cell.cell_state == CellState.Used ? goldenrod :
+                            green;
+                height: 40px;
+                Text {
+                    text: cell.value;
+                    color: cell.cell_state == CellState.Unused ? white : black;
+                }
+            }
+        }
+
+    // *********************************************
+    //  Data Input
+
+        Rectangle {
+            border-width: 1px;
+            border-color: black;
+
+            HorizontalBox {
+                first-field := SingleDigitField {
+                    text: first-bin;
+                    height: 40px;
+                    enabled: game-state == GameState.Running;
+                    process-guess => { root.process-guess(first-bin, bins); }
+                    value-changed-to(new-value) => { first-bin = new-value }
+                }
+                for field in bins : SingleDigitField {
+                    text: field;
+                    height: 40px;
+                    enabled: game-state == GameState.Running;
+                    process-guess => { root.process-guess(first-bin, bins); }
+                    value-changed-to(new-value) => { field = new-value; }
+                }
+            }
+        }
+
+        if (game-state != GameState.Running) : Rectangle {
+            background: game-state == GameState.Won ? green : red;
+            VerticalBox {
+                Text {
+                    text: game-state == GameState.Won ? "Winner!" : "Awwwwww";
+                }
+                if (game-state == GameState.Lost) : HorizontalBox {
+                    for cell in root.secret : Text { text: cell; }
+                }
+                HorizontalBox {
+                    Button { text: "Play Again";
+                        clicked => {
+                            root.game-state = GameState.Running;
+                            root.bins = root.play_again();
+                            root.history = [];
+                            first-field.text = "";
+                            first-field.focus();
+                        }
+                    }
+                    Button { text: "Quit"; clicked => { root.quit(); } }
+                }
+            }
+        }
     }
 }
